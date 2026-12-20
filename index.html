@@ -424,12 +424,12 @@
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Modelo Gemini</label>
             <select id="geminiModelSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200">
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Rápido e gratuito)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (Mais forte para código/raciocínio)</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado — rápido e gratuito)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Mais forte para código/raciocínio)</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Alternativa leve)</option>
               <option value="custom">Outro modelo Gemini...</option>
             </select>
-            <input id="geminiModelCustom" type="text" placeholder="Ex.: gemini-2.5-flash-preview" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none px-3 py-2 text-xs text-emerald-300 font-mono" />
+            <input id="geminiModelCustom" type="text" placeholder="Ex.: gemini-3.5-flash" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none px-3 py-2 text-xs text-emerald-300 font-mono" />
           </div>
           <div class="pt-2 border-t border-slate-800 space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -593,7 +593,7 @@
       snapshots: [],
       provider: storage.get('telatutor_provider', 'gemini'), // 'gemini' | 'openai'
       geminiKey: storage.get('telatutor_gemini_key', ''),
-      geminiModel: storage.get('telatutor_gemini_model', 'gemini-2.5-flash'),
+      geminiModel: storage.get('telatutor_gemini_model', 'gemini-3.5-flash-lite'),
       geminiFiles: (() => {
         try {
           const arr = JSON.parse(storage.get('telatutor_gemini_files', '[]'));
@@ -1011,7 +1011,7 @@
               { inline_data: { mime_type: mimeType, data: base64Data } }
             ]
           }],
-          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.1 }
+          generationConfig: { maxOutputTokens: maxTokens }
         })
       });
       if (!res.ok) {
@@ -2136,7 +2136,7 @@
     $('btnSaveApiKey').addEventListener('click', () => {
       state.provider = $('providerSelect').value;
       state.geminiKey = $('geminiKeyInput').value.trim();
-      state.geminiModel = $('geminiModelSelect').value === 'custom' ? ($('geminiModelCustom').value.trim() || 'gemini-2.5-flash') : $('geminiModelSelect').value;
+      state.geminiModel = $('geminiModelSelect').value === 'custom' ? ($('geminiModelCustom').value.trim() || 'gemini-3.5-flash-lite') : $('geminiModelSelect').value;
       state.apiKey = $('apiKeyInput').value.trim();
       state.apiModel = $('apiModelSelect').value === 'custom' ? ($('apiModelCustom').value.trim() || 'gpt-4o') : $('apiModelSelect').value;
       state.vectorStoreId = $('vectorStoreInput').value.trim();
