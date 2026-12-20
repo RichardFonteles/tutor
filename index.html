@@ -417,8 +417,14 @@
           <select id="apiModelSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200">
             <option value="gpt-4o">gpt-4o (Mais preciso — recomendado)</option>
             <option value="gpt-4o-mini">gpt-4o-mini (Rápido e econômico)</option>
+            <option value="gpt-4.1">gpt-4.1</option>
             <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+            <option value="gpt-4.1-nano">gpt-4.1-nano</option>
+            <option value="o4-mini">o4-mini (Raciocínio rápido)</option>
+            <option value="o3">o3 (Raciocínio avançado)</option>
+            <option value="custom">Outro modelo (digitar ID)...</option>
           </select>
+          <input id="apiModelCustom" type="text" placeholder="Ex.: gpt-5 ou gpt-6.3-astra" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none px-3 py-2 text-xs text-sky-300 font-mono" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">ID da Loja Vetorial (PDFs internos — opcional)</label>
@@ -539,6 +545,8 @@
       liveMonitorActive: false,
       liveMonitorBusy: false,
       lastQuestionSignature: '',
+      lastFrameThumb: null,
+      lastErrorMsg: '',
       tutorPersona: storage.get('telatutor_persona', 'aluno'),
       accessAllowed: true,
       autoAdvance: true,
@@ -957,7 +965,11 @@
             max_output_tokens: maxTokens
           })
         });
-        if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try { const ej = await res.json(); if (ej?.error?.message) detail += `: ${ej.error.message}`; } catch {}
+          throw new Error(detail);
+        }
         const data = await res.json();
         if (data.output_text) return data.output_text;
         const parts = (data.output || []).flatMap(o => (o.content || []).filter(c => c.type === 'output_text').map(c => c.text));
@@ -984,7 +996,11 @@
           ]
         })
       });
-      if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try { const ej = await res.json(); if (ej?.error?.message) detail += `: ${ej.error.message}`; } catch {}
+        throw new Error(detail);
+      }
       const data = await res.json();
       return (data?.choices?.[0]?.message?.content || '').trim();
     }
@@ -1003,8 +1019,33 @@
         if (force) { openApiModal(); showToast('Conecte sua chave OpenAI primeiro.', 'warn'); }
         return;
       }
-      state.liveMonitorBusy = true;
       const monLbl = $('liveMonitorLabel');
+      // Smart pixel-diff check: skip API call if screen didn't change (prevents 429 rate limits!)
+      if (!force && state.mode === 'live' && screenVideo.videoWidth > 0) {
+        try {
+          const tc = document.createElement('canvas');
+          tc.width = 48; tc.height = 27;
+          const tctx = tc.getContext('2d');
+          tctx.drawImage(screenVideo, 0, 0, 48, 27);
+          const pixels = tctx.getImageData(0, 0, 48, 27).data;
+          if (state.lastFrameThumb && state.lastFrameThumb.length === pixels.length) {
+            let diff = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              diff += Math.abs(pixels[i] - state.lastFrameThumb[i]) + Math.abs(pixels[i+1] - state.lastFrameThumb[i+1]) + Math.abs(pixels[i+2] - state.lastFrameThumb[i+2]);
+            }
+            const avgDiff = diff / (48 * 27 * 3);
+            if (avgDiff < 1.8) {
+              if (monLbl && state.liveMonitorActive && !state.lastErrorMsg) {
+                monLbl.textContent = `Aguardando mudança...`;
+              }
+              return;
+            }
+          }
+          state.lastFrameThumb = pixels;
+        } catch {}
+      }
+
+      state.liveMonitorBusy = true;
       const prevLbl = monLbl ? monLbl.textContent : '';
       if (monLbl) monLbl.textContent = 'Lendo tela...';
 
@@ -1034,14 +1075,20 @@
           }
           addMessage('assistant', `🤖 [${force ? 'Leitura imediata' : 'Detecção automática'}]\n${reply}`);
         }
+        state.lastErrorMsg = '';
         if (monLbl && state.liveMonitorActive) {
           monLbl.textContent = `Monitor IA: ${new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
         } else if (monLbl) {
           monLbl.textContent = prevLbl;
         }
       } catch (err) {
+        const emsg = err && err.message ? err.message : String(err);
         if (monLbl) monLbl.textContent = 'Erro na leitura';
-        showToast(`Erro OpenAI: ${err.message}`, 'err');
+        showToast(`Erro OpenAI: ${emsg}`, 'err');
+        if (emsg !== state.lastErrorMsg || force) {
+          state.lastErrorMsg = emsg;
+          addMessage('assistant', `⚠️ **Erro na leitura:** ${emsg}`);
+        }
       }
       state.liveMonitorBusy = false;
     }
@@ -1063,10 +1110,12 @@
       }
       state.liveMonitorActive = true;
       state.lastQuestionSignature = '';
-      $('liveMonitorLabel').textContent = 'Monitor IA: ON (4s)';
+      state.lastFrameThumb = null;
+      state.lastErrorMsg = '';
+      $('liveMonitorLabel').textContent = 'Monitor IA: ON (6s)';
       $('btnLiveMonitor').className = 'ml-1 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-600/25 border border-emerald-500/70 text-[10px] font-semibold text-emerald-300 transition cursor-pointer';
       runLiveMonitorTick();
-      state.liveMonitorTimer = setInterval(runLiveMonitorTick, 4000);
+      state.liveMonitorTimer = setInterval(runLiveMonitorTick, 6000);
       showToast('Monitoramento automático de novas questões ativado!', 'ok');
     }
 
@@ -1103,7 +1152,7 @@
       const c = document.createElement('canvas');
       if (state.mode === 'live' && screenVideo.videoWidth > 0) {
         // Capture at full native resolution (up to 1920px wide) so small code/quiz text stays razor sharp
-        const scale = Math.min(1, 1920 / screenVideo.videoWidth);
+        const scale = Math.min(1, 1280 / screenVideo.videoWidth);
         c.width = Math.round(screenVideo.videoWidth * scale);
         c.height = Math.round(screenVideo.videoHeight * scale);
         const ctx = c.getContext('2d');
@@ -1792,10 +1841,24 @@
     }
     function openApiModal() {
       $('apiKeyInput').value = state.apiKey;
-      $('apiModelSelect').value = state.apiModel;
+      const sel = $('apiModelSelect');
+      const customInp = $('apiModelCustom');
+      const knownModels = Array.from(sel.options).map(o => o.value);
+      if (knownModels.includes(state.apiModel) && state.apiModel !== 'custom') {
+        sel.value = state.apiModel;
+        customInp.classList.add('hidden');
+        customInp.value = '';
+      } else {
+        sel.value = 'custom';
+        customInp.classList.remove('hidden');
+        customInp.value = state.apiModel || '';
+      }
       $('vectorStoreInput').value = state.vectorStoreId || '';
       $('apiModal').classList.remove('hidden');
     }
+    $('apiModelSelect').addEventListener('change', (e) => {
+      $('apiModelCustom').classList.toggle('hidden', e.target.value !== 'custom');
+    });
     $('btnApiModal').addEventListener('click', openApiModal);
     $('btnOpenApiFromSettings').addEventListener('click', openApiModal);
     $('btnBridgeModal').addEventListener('click', () => $('bridgeModal').classList.remove('hidden'));
@@ -1855,7 +1918,7 @@
     $('btnCancelApiModal').addEventListener('click', () => $('apiModal').classList.add('hidden'));
     $('btnSaveApiKey').addEventListener('click', () => {
       state.apiKey = $('apiKeyInput').value.trim();
-      state.apiModel = $('apiModelSelect').value;
+      state.apiModel = $('apiModelSelect').value === 'custom' ? ($('apiModelCustom').value.trim() || 'gpt-4o') : $('apiModelSelect').value;
       state.vectorStoreId = $('vectorStoreInput').value.trim();
       storage.set('telatutor_openai_key', state.apiKey);
       storage.set('telatutor_openai_model', state.apiModel);
