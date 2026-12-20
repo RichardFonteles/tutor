@@ -431,6 +431,17 @@
             </select>
             <input id="geminiModelCustom" type="text" placeholder="Ex.: gemini-2.5-flash-preview" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none px-3 py-2 text-xs text-emerald-300 font-mono" />
           </div>
+          <div class="pt-2 border-t border-slate-800 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-medium text-slate-300">Apostilas em PDF (expiram em 48h)</label>
+              <label class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/60 text-[11px] font-semibold text-emerald-300 cursor-pointer transition">
+                + Anexar PDFs
+                <input id="geminiPdfInput" type="file" accept=".pdf,application/pdf" multiple class="hidden" />
+              </label>
+            </div>
+            <div id="geminiPdfList" class="space-y-1 max-h-28 overflow-y-auto text-[11px] text-slate-300"></div>
+            <p id="geminiUploadStatus" class="hidden text-[10px] text-sky-400"></p>
+          </div>
         </div>
 
         <div id="openaiFields" class="hidden space-y-3">
@@ -583,6 +594,13 @@
       provider: storage.get('telatutor_provider', 'gemini'), // 'gemini' | 'openai'
       geminiKey: storage.get('telatutor_gemini_key', ''),
       geminiModel: storage.get('telatutor_gemini_model', 'gemini-2.5-flash'),
+      geminiFiles: (() => {
+        try {
+          const arr = JSON.parse(storage.get('telatutor_gemini_files', '[]'));
+          const now = Date.now();
+          return Array.isArray(arr) ? arr.filter(f => f && f.uri && (!f.expiresAt || f.expiresAt > now)) : [];
+        } catch { return []; }
+      })(),
       apiKey: storage.get('telatutor_openai_key', ''),
       apiModel: storage.get('telatutor_openai_model', 'gpt-4o'),
       vectorStoreId: storage.get('telatutor_vs_id', 'vs_6b255e4a390481919035c19b2f755650'),
@@ -986,6 +1004,9 @@
           contents: [{
             role: 'user',
             parts: [
+              ...state.geminiFiles.filter(f => !f.expiresAt || f.expiresAt > Date.now()).map(f => ({
+                file_data: { mime_type: f.mimeType || 'application/pdf', file_uri: f.uri }
+              })),
               { text: promptText },
               { inline_data: { mime_type: mimeType, data: base64Data } }
             ]
@@ -1916,8 +1937,9 @@
         $('apiBadgeText').textContent = 'Modo Demo';
         $('geminiStatusMini').textContent = 'Tutor local ativo';
       } else if (state.provider === 'gemini') {
+        const activePdfs = state.geminiFiles.filter(f => !f.expiresAt || f.expiresAt > Date.now()).length;
         $('apiBadgeText').textContent = 'Gemini Ativo';
-        $('geminiStatusMini').textContent = `${state.geminiModel}`;
+        $('geminiStatusMini').textContent = `${state.geminiModel}${activePdfs ? ` + ${activePdfs} PDF${activePdfs > 1 ? 's' : ''}` : ''}`;
       } else {
         $('apiBadgeText').textContent = 'OpenAI Ativo';
         $('geminiStatusMini').textContent = `${state.apiModel}${state.vectorStoreId ? ' + PDFs' : ''}`;
@@ -1927,6 +1949,7 @@
       $('providerSelect').value = state.provider;
       syncProviderFields();
       $('geminiKeyInput').value = state.geminiKey;
+      renderGeminiPdfList();
       const gSel = $('geminiModelSelect');
       const gCustom = $('geminiModelCustom');
       const knownG = Array.from(gSel.options).map(o => o.value);
@@ -2012,6 +2035,91 @@
     $('btnCloseApiModal').addEventListener('click', () => $('apiModal').classList.add('hidden'));
     $('btnCancelApiModal').addEventListener('click', () => $('apiModal').classList.add('hidden'));
     $('providerSelect').addEventListener('change', syncProviderFields);
+    function saveGeminiFiles() {
+      storage.set('telatutor_gemini_files', JSON.stringify(state.geminiFiles));
+      updateApiBadge();
+    }
+
+    function renderGeminiPdfList() {
+      const box = $('geminiPdfList');
+      if (!box) return;
+      const now = Date.now();
+      state.geminiFiles = state.geminiFiles.filter(f => f && f.uri && (!f.expiresAt || f.expiresAt > now));
+      if (!state.geminiFiles.length) {
+        box.innerHTML = '<div class="text-[10px] text-slate-500">Nenhum PDF anexado ainda.</div>';
+        return;
+      }
+      box.innerHTML = state.geminiFiles.map((f, i) => `
+        <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-slate-950 border border-slate-800">
+          <span class="truncate text-emerald-300" title="${escapeHtml(f.name)}">📄 ${escapeHtml(f.name)}</span>
+          <button type="button" data-rm-gpdf="${i}" class="text-slate-400 hover:text-rose-400 cursor-pointer shrink-0" title="Remover">×</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-rm-gpdf]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.geminiFiles.splice(Number(btn.dataset.rmGpdf), 1);
+          saveGeminiFiles();
+          renderGeminiPdfList();
+        });
+      });
+    }
+
+    async function uploadPdfToGemini(file) {
+      const key = ($('geminiKeyInput').value.trim() || state.geminiKey || '').trim();
+      if (!key) throw new Error('Cole sua chave API do Google AI Studio (AIza...) antes de anexar PDFs.');
+      const boundary = '----TelaTutorBoundary' + Math.random().toString(36).slice(2);
+      const meta = JSON.stringify({ file: { display_name: file.name } });
+      const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`;
+      const tail = `\r\n--${boundary}--`;
+      const body = new Blob([head, file, tail], { type: `multipart/related; boundary=${boundary}` });
+      const res = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?uploadType=multipart&key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body
+      });
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try { const ej = await res.json(); if (ej?.error?.message) detail += `: ${ej.error.message}`; } catch {}
+        throw new Error(detail);
+      }
+      const data = await res.json();
+      const f = data.file || data;
+      return {
+        name: file.name,
+        uri: f.uri,
+        mimeType: f.mimeType || 'application/pdf',
+        expiresAt: f.expirationTime ? new Date(f.expirationTime).getTime() : (Date.now() + 47 * 3600 * 1000)
+      };
+    }
+
+    const gPdfInput = $('geminiPdfInput');
+    if (gPdfInput) {
+      gPdfInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length) return;
+        const st = $('geminiUploadStatus');
+        st.classList.remove('hidden');
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          st.textContent = `Enviando (${i + 1}/${files.length}): ${file.name}...`;
+          try {
+            const uploaded = await uploadPdfToGemini(file);
+            state.geminiFiles.push(uploaded);
+            saveGeminiFiles();
+            renderGeminiPdfList();
+            showToast(`PDF anexado: ${file.name}`, 'ok');
+          } catch (err) {
+            st.textContent = `Erro ao enviar ${file.name}: ${err.message}`;
+            showToast(`Erro no upload: ${err.message}`, 'err');
+            return;
+          }
+        }
+        st.textContent = `${files.length} PDF(s) prontos para consulta!`;
+        setTimeout(() => st.classList.add('hidden'), 3500);
+      });
+    }
+
     $('geminiModelSelect').addEventListener('change', (e) => {
       $('geminiModelCustom').classList.toggle('hidden', e.target.value !== 'custom');
     });
