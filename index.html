@@ -239,7 +239,7 @@
             <input id="chkFallback" type="checkbox" checked class="accent-emerald-500" />
           </label>
           <p class="text-[10px] text-slate-500 leading-relaxed">
-            Se o modelo atual falhar ou atingir cota, tenta na hora: <span class="text-slate-300 font-mono">3.5-flash-lite → 3.1-flash-lite → 3.8-flash</span> (e OpenAI se houver chave).
+            Se o modelo atual falhar ou atingir cota, tenta na hora: <span class="text-slate-300 font-mono">Gemini → OpenRouter → Groq → OpenAI</span> (somente nos que tiverem chave salva).
           </p>
           <button id="btnOpenApiFromSettings" type="button" class="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white transition cursor-pointer">
             Configurar Chave API / PDFs
@@ -299,7 +299,7 @@
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
-          <h2 class="text-sm font-bold text-white">Conectar Visão IA (Gemini / OpenAI)</h2>
+          <h2 class="text-sm font-bold text-white">Conectar Visão IA (Multi-Provedor)</h2>
         </div>
         <button id="btnCloseApiModal" type="button" class="text-slate-400 hover:text-white cursor-pointer">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -315,6 +315,8 @@
           <label class="block text-xs font-medium text-slate-300 mb-1">Provedor de IA</label>
           <select id="providerSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200">
             <option value="gemini">Google Gemini (Cota gratuita — AI Studio)</option>
+            <option value="openrouter">OpenRouter (Modelos :free com visão)</option>
+            <option value="groq">Groq (Llama 4 Vision — ultra rápido)</option>
             <option value="openai">OpenAI (Responses API + file_search)</option>
           </select>
         </div>
@@ -346,6 +348,44 @@
             <div id="geminiPdfList" class="space-y-1 max-h-28 overflow-y-auto text-[11px] text-slate-300"></div>
             <p id="geminiUploadStatus" class="hidden text-[10px] text-sky-400"></p>
           </div>
+        </div>
+
+        <!-- OPENROUTER FIELDS -->
+        <div id="openrouterFields" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Chave API do OpenRouter (sem cartão)</label>
+            <input id="openrouterKeyInput" type="password" placeholder="sk-or-v1-..." class="w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-purple-500 focus:outline-none px-3 py-2 text-xs text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Modelo OpenRouter</label>
+            <select id="openrouterModelSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200">
+              <option value="openrouter/free">openrouter/free (Roteador automático grátis)</option>
+              <option value="nvidia/nemotron-3.5-super-vl:free">nvidia/nemotron-3.5-super-vl:free (Visão 1M)</option>
+              <option value="google/gemma-4-31b-it:free">google/gemma-4-31b-it:free (Visão 262K)</option>
+              <option value="google/gemma-4-26b-a4b-it:free">google/gemma-4-26b-a4b-it:free (Visão 262K)</option>
+              <option value="custom">Outro modelo OpenRouter...</option>
+            </select>
+            <input id="openrouterModelCustom" type="text" placeholder="Ex.: openrouter/free" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-purple-500 focus:outline-none px-3 py-2 text-xs text-purple-300 font-mono" />
+          </div>
+          <p class="text-[10px] text-slate-400">Pegue sua chave grátis em <span class="text-purple-300 font-mono">openrouter.ai</span> → Keys. Limite grátis: ~20 RPM / 50 req/dia.</p>
+        </div>
+
+        <!-- GROQ FIELDS -->
+        <div id="groqFields" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Chave API da Groq (sem cartão)</label>
+            <input id="groqKeyInput" type="password" placeholder="gsk_..." class="w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none px-3 py-2 text-xs text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Modelo Groq (Visão)</label>
+            <select id="groqModelSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200">
+              <option value="meta-llama/llama-4-scout-17b-16e-instruct">llama-4-scout-17b-16e (Rápido e econômico)</option>
+              <option value="meta-llama/llama-4-maverick-17b-128e-instruct">llama-4-maverick-17b-128e (Mais forte)</option>
+              <option value="custom">Outro modelo Groq...</option>
+            </select>
+            <input id="groqModelCustom" type="text" placeholder="Ex.: meta-llama/llama-4-scout-17b-16e-instruct" class="hidden mt-2 w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-orange-500 focus:outline-none px-3 py-2 text-xs text-orange-300 font-mono" />
+          </div>
+          <p class="text-[10px] text-slate-400">Pegue sua chave grátis em <span class="text-orange-300 font-mono">console.groq.com</span> → API Keys. Ótimo com o modo <strong>Recorte</strong>.</p>
         </div>
 
         <!-- OPENAI FIELDS -->
@@ -429,6 +469,10 @@
         const now = Date.now();
         return Array.isArray(arr) ? arr.filter(f => f && f.uri && (!f.expiresAt || f.expiresAt > now)) : [];
       })(),
+      openrouterKey: storage.get('telatutor_openrouter_key', ''),
+      openrouterModel: storage.get('telatutor_openrouter_model', 'openrouter/free'),
+      groqKey: storage.get('telatutor_groq_key', ''),
+      groqModel: storage.get('telatutor_groq_model', 'meta-llama/llama-4-scout-17b-16e-instruct'),
       apiKey: storage.get('telatutor_openai_key', ''),
       apiModel: storage.get('telatutor_openai_model', 'gpt-4o'),
       vectorStoreId: storage.get('telatutor_vs_id', 'vs_6b255e4a390481919035c19b2f755650'),
@@ -504,7 +548,7 @@
     }
 
     function hasActiveKey() {
-      return state.provider === 'gemini' ? Boolean(state.geminiKey) : Boolean(state.apiKey);
+      return Boolean(state.geminiKey || state.openrouterKey || state.groqKey || state.apiKey);
     }
 
     function getActiveGeminiFiles() {
@@ -516,29 +560,31 @@
       const badge = $('apiBadgeText');
       const hint = $('activeModelHint');
       const cfgPill = $('cfgProviderPill');
+      const totalKeys = [state.geminiKey, state.openrouterKey, state.groqKey, state.apiKey].filter(Boolean).length;
+      const backupSuffix = totalKeys > 1 ? ` (+${totalKeys - 1} reserva)` : '';
+      const baseOff = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer';
+      const setOn = (txt, color, hintTxt) => {
+        badge.textContent = txt;
+        badge.parentElement.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-${color}-600/20 hover:bg-${color}-600/30 border border-${color}-500/60 text-${color}-200 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer`;
+        hint.textContent = hintTxt + backupSuffix;
+      };
       if (state.provider === 'gemini') {
-        const activeFiles = getActiveGeminiFiles();
         cfgPill.textContent = 'Gemini';
-        if (state.geminiKey) {
-          badge.textContent = 'Gemini Ativo';
-          badge.parentElement.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/60 text-emerald-200 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer';
-          hint.textContent = `${state.geminiModel}${activeFiles.length ? ` + ${activeFiles.length} PDF${activeFiles.length > 1 ? 's' : ''}` : ''}`;
-        } else {
-          badge.textContent = 'Conectar IA';
-          badge.parentElement.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer';
-          hint.textContent = 'Gemini sem chave';
-        }
+        const af = getActiveGeminiFiles();
+        if (state.geminiKey) setOn('Gemini Ativo', 'emerald', `${state.geminiModel}${af.length ? ` + ${af.length} PDF` : ''}`);
+        else { badge.textContent = totalKeys ? 'Reserva Ativa' : 'Conectar IA'; badge.parentElement.className = baseOff; hint.textContent = totalKeys ? `${totalKeys} provedor(es) reserva` : 'Não conectado'; }
+      } else if (state.provider === 'openrouter') {
+        cfgPill.textContent = 'OpenRouter';
+        if (state.openrouterKey) setOn('OpenRouter Ativo', 'purple', state.openrouterModel);
+        else { badge.textContent = totalKeys ? 'Reserva Ativa' : 'Conectar IA'; badge.parentElement.className = baseOff; hint.textContent = totalKeys ? `${totalKeys} provedor(es) reserva` : 'Não conectado'; }
+      } else if (state.provider === 'groq') {
+        cfgPill.textContent = 'Groq';
+        if (state.groqKey) setOn('Groq Ativo', 'orange', state.groqModel.replace('meta-llama/', ''));
+        else { badge.textContent = totalKeys ? 'Reserva Ativa' : 'Conectar IA'; badge.parentElement.className = baseOff; hint.textContent = totalKeys ? `${totalKeys} provedor(es) reserva` : 'Não conectado'; }
       } else {
         cfgPill.textContent = 'OpenAI';
-        if (state.apiKey) {
-          badge.textContent = 'OpenAI Ativo';
-          badge.parentElement.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/60 text-sky-200 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer';
-          hint.textContent = `${state.apiModel}${state.vectorStoreId ? ' + PDFs' : ''}`;
-        } else {
-          badge.textContent = 'Conectar IA';
-          badge.parentElement.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer';
-          hint.textContent = 'OpenAI sem chave';
-        }
+        if (state.apiKey) setOn('OpenAI Ativo', 'sky', `${state.apiModel}${state.vectorStoreId ? ' + PDFs' : ''}`);
+        else { badge.textContent = totalKeys ? 'Reserva Ativa' : 'Conectar IA'; badge.parentElement.className = baseOff; hint.textContent = totalKeys ? `${totalKeys} provedor(es) reserva` : 'Não conectado'; }
       }
     }
 
@@ -966,42 +1012,88 @@
       return (data?.choices?.[0]?.message?.content || '').trim();
     }
 
+    async function callOpenAICompatSingle(endpoint, key, model, promptText, dataUrl, maxTokens, systemText, extraHeaders = {}) {
+      const content = [{ type: 'text', text: promptText }];
+      if (dataUrl) content.push({ type: 'image_url', image_url: { url: dataUrl } });
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`,
+          ...extraHeaders
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'system', content: systemText }, { role: 'user', content }],
+          max_tokens: maxTokens
+        })
+      });
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try { const ej = await res.json(); if (ej?.error?.message) detail += `: ${ej.error.message}`; } catch {}
+        const err = new Error(detail); err.status = res.status; throw err;
+      }
+      const data = await res.json();
+      return (data?.choices?.[0]?.message?.content || '').trim();
+    }
+
     async function callAIWithFallback(promptText, dataUrl, maxTokens = 520, mode = state.tutorMode) {
       const systemText = getSystemDirective(mode);
       const attempts = [];
+      const seen = new Set();
+      const pushAttempt = (provider, model, primary = false) => {
+        const key = `${provider}:${model}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        attempts.push({ provider, model, primary });
+      };
 
-      if (state.provider === 'gemini') {
-        if (!state.geminiKey) throw new Error('Configure sua chave Gemini primeiro.');
-        attempts.push({ provider: 'gemini', model: state.geminiModel, primary: true });
-        if (state.fallbackEnabled) {
-          GEMINI_FALLBACK_CHAIN.filter(m => m !== state.geminiModel).forEach(m => {
-            attempts.push({ provider: 'gemini', model: m, primary: false });
-          });
-          if (state.apiKey) {
-            attempts.push({ provider: 'openai', model: state.apiModel, primary: false });
-          }
+      const addProviderGroup = (p, isPrimary) => {
+        if (p === 'gemini' && state.geminiKey) {
+          pushAttempt('gemini', state.geminiModel, isPrimary);
+          if (state.fallbackEnabled) GEMINI_FALLBACK_CHAIN.forEach(m => pushAttempt('gemini', m, false));
+        } else if (p === 'openrouter' && state.openrouterKey) {
+          pushAttempt('openrouter', state.openrouterModel, isPrimary);
+          if (state.fallbackEnabled) pushAttempt('openrouter', 'openrouter/free', false);
+        } else if (p === 'groq' && state.groqKey) {
+          pushAttempt('groq', state.groqModel, isPrimary);
+        } else if (p === 'openai' && state.apiKey) {
+          pushAttempt('openai', state.apiModel, isPrimary);
         }
-      } else {
-        if (!state.apiKey) throw new Error('Configure sua chave OpenAI primeiro.');
-        attempts.push({ provider: 'openai', model: state.apiModel, primary: true });
-        if (state.fallbackEnabled && state.geminiKey) {
-          GEMINI_FALLBACK_CHAIN.forEach(m => {
-            attempts.push({ provider: 'gemini', model: m, primary: false });
-          });
-        }
+      };
+
+      addProviderGroup(state.provider, true);
+      if (state.fallbackEnabled) {
+        ['gemini', 'openrouter', 'groq', 'openai'].filter(p => p !== state.provider).forEach(p => addProviderGroup(p, false));
       }
+      if (!attempts.length) throw new Error('Configure pelo menos uma chave de IA (Gemini, OpenRouter, Groq ou OpenAI).');
 
       let lastErr = null;
       for (let i = 0; i < attempts.length; i++) {
         const a = attempts[i];
         try {
-          const text = a.provider === 'gemini'
-            ? await callGeminiSingle(a.model, promptText, dataUrl, maxTokens, systemText)
-            : await callOpenAISingle(promptText, dataUrl, maxTokens, systemText);
-          return { text, model: a.model, usedFallback: !a.primary };
+          let text = '';
+          if (a.provider === 'gemini') {
+            text = await callGeminiSingle(a.model, promptText, dataUrl, maxTokens, systemText);
+          } else if (a.provider === 'openrouter') {
+            text = await callOpenAICompatSingle(
+              'https://openrouter.ai/api/v1/chat/completions',
+              state.openrouterKey, a.model, promptText, dataUrl, maxTokens, systemText,
+              { 'HTTP-Referer': location.href, 'X-Title': 'TelaTutor' }
+            );
+          } else if (a.provider === 'groq') {
+            text = await callOpenAICompatSingle(
+              'https://api.groq.com/openai/v1/chat/completions',
+              state.groqKey, a.model, promptText, dataUrl, maxTokens, systemText
+            );
+          } else {
+            text = await callOpenAISingle(promptText, dataUrl, maxTokens, systemText);
+          }
+          const shortModel = a.model.replace('meta-llama/', '');
+          return { text, model: shortModel, usedFallback: !a.primary };
         } catch (err) {
           lastErr = err;
-          const retryable = err.status === 429 || err.status === 503 || err.status === 500 || /429|quota|overloaded|unavailable/i.test(err.message || '');
+          const retryable = err.status === 429 || err.status === 503 || err.status === 500 || err.status === 402 || /429|quota|credit|overloaded|unavailable|rate limit/i.test(err.message || '');
           if (!retryable || i === attempts.length - 1) throw err;
         }
       }
@@ -1303,6 +1395,8 @@ ${formatBlock}`;
     function syncProviderFields() {
       const p = $('providerSelect').value;
       $('geminiFields').classList.toggle('hidden', p !== 'gemini');
+      $('openrouterFields').classList.toggle('hidden', p !== 'openrouter');
+      $('groqFields').classList.toggle('hidden', p !== 'groq');
       $('openaiFields').classList.toggle('hidden', p !== 'openai');
     }
 
@@ -1389,6 +1483,16 @@ ${formatBlock}`;
       } else {
         oSel.value = 'custom'; oCustom.classList.remove('hidden'); oCustom.value = state.apiModel;
       }
+      const syncModelSelect = (selId, customId, val) => {
+        const s = $(selId), c = $(customId);
+        const known = Array.from(s.options).map(o => o.value);
+        if (known.includes(val) && val !== 'custom') { s.value = val; c.classList.add('hidden'); c.value = ''; }
+        else { s.value = 'custom'; c.classList.remove('hidden'); c.value = val; }
+      };
+      $('openrouterKeyInput').value = state.openrouterKey;
+      syncModelSelect('openrouterModelSelect', 'openrouterModelCustom', state.openrouterModel);
+      $('groqKeyInput').value = state.groqKey;
+      syncModelSelect('groqModelSelect', 'groqModelCustom', state.groqModel);
       $('apiModal').classList.remove('hidden');
     }
 
@@ -1481,6 +1585,8 @@ ${formatBlock}`;
     $('btnCancelApiModal').addEventListener('click', () => $('apiModal').classList.add('hidden'));
     $('providerSelect').addEventListener('change', syncProviderFields);
     $('geminiModelSelect').addEventListener('change', (e) => $('geminiModelCustom').classList.toggle('hidden', e.target.value !== 'custom'));
+    $('openrouterModelSelect').addEventListener('change', (e) => $('openrouterModelCustom').classList.toggle('hidden', e.target.value !== 'custom'));
+    $('groqModelSelect').addEventListener('change', (e) => $('groqModelCustom').classList.toggle('hidden', e.target.value !== 'custom'));
     $('apiModelSelect').addEventListener('change', (e) => $('apiModelCustom').classList.toggle('hidden', e.target.value !== 'custom'));
 
     $('geminiPdfInput').addEventListener('change', async (e) => {
@@ -1513,6 +1619,14 @@ ${formatBlock}`;
       state.geminiModel = $('geminiModelSelect').value === 'custom'
         ? ($('geminiModelCustom').value.trim() || 'gemini-3.5-flash-lite')
         : $('geminiModelSelect').value;
+      state.openrouterKey = $('openrouterKeyInput').value.trim();
+      state.openrouterModel = $('openrouterModelSelect').value === 'custom'
+        ? ($('openrouterModelCustom').value.trim() || 'openrouter/free')
+        : $('openrouterModelSelect').value;
+      state.groqKey = $('groqKeyInput').value.trim();
+      state.groqModel = $('groqModelSelect').value === 'custom'
+        ? ($('groqModelCustom').value.trim() || 'meta-llama/llama-4-scout-17b-16e-instruct')
+        : $('groqModelSelect').value;
       state.apiKey = $('apiKeyInput').value.trim();
       state.apiModel = $('apiModelSelect').value === 'custom'
         ? ($('apiModelCustom').value.trim() || 'gpt-4o')
@@ -1522,6 +1636,10 @@ ${formatBlock}`;
       storage.set('telatutor_provider', state.provider);
       storage.set('telatutor_gemini_key', state.geminiKey);
       storage.set('telatutor_gemini_model', state.geminiModel);
+      storage.set('telatutor_openrouter_key', state.openrouterKey);
+      storage.set('telatutor_openrouter_model', state.openrouterModel);
+      storage.set('telatutor_groq_key', state.groqKey);
+      storage.set('telatutor_groq_model', state.groqModel);
       storage.set('telatutor_openai_key', state.apiKey);
       storage.set('telatutor_openai_model', state.apiModel);
       storage.set('telatutor_vs_id', state.vectorStoreId);
@@ -1532,14 +1650,15 @@ ${formatBlock}`;
     });
 
     $('btnClearApiKey').addEventListener('click', () => {
-      if (state.provider === 'gemini') {
-        state.geminiKey = '';
-        storage.del('telatutor_gemini_key');
-        $('geminiKeyInput').value = '';
+      const p = $('providerSelect').value;
+      if (p === 'gemini') {
+        state.geminiKey = ''; storage.del('telatutor_gemini_key'); $('geminiKeyInput').value = '';
+      } else if (p === 'openrouter') {
+        state.openrouterKey = ''; storage.del('telatutor_openrouter_key'); $('openrouterKeyInput').value = '';
+      } else if (p === 'groq') {
+        state.groqKey = ''; storage.del('telatutor_groq_key'); $('groqKeyInput').value = '';
       } else {
-        state.apiKey = '';
-        storage.del('telatutor_openai_key');
-        $('apiKeyInput').value = '';
+        state.apiKey = ''; storage.del('telatutor_openai_key'); $('apiKeyInput').value = '';
       }
       updateApiBadge();
       showToast('Chave removida deste navegador.');
