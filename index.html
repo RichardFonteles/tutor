@@ -116,7 +116,7 @@
           </button>
           <button id="btnScanNow" class="hidden flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/60 text-[10px] font-semibold text-sky-200 transition cursor-pointer" title="Forçar leitura imediata da questão atual na tela">
             <i data-lucide="scan-search" class="w-3 h-3"></i>
-            <span>Ler Agora</span>
+            <span id="scanNowLabel">Ler Agora</span>
           </button>
           <button id="btnAccessPerm" class="ml-1 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/60 text-[10px] font-semibold text-emerald-300 transition cursor-pointer" title="Permitir clicar nos itens da tela espelhada para marcar e avançar ao próximo passo">
             <i data-lucide="shield-check" class="w-3 h-3"></i>
@@ -588,6 +588,8 @@
       tutorPersona: storage.get('telatutor_persona', 'aluno'),
       accessAllowed: true,
       autoAdvance: true,
+      cooldownUntil: 0,
+      cooldownTimer: null,
       bridgeWs: null,
       bridgeConnected: false,
       snapshots: [],
@@ -1104,7 +1106,70 @@
       return 'Você é o TelaTutor, um professor paciente e direto de software. Responda sempre em português do Brasil, em passos numerados curtos e fáceis de seguir.';
     }
 
+    function getCooldownRemainingSec() {
+      return Math.max(0, Math.ceil((state.cooldownUntil - Date.now()) / 1000));
+    }
+
+    function needsGeminiCooldown() {
+      return state.provider === 'gemini' && state.geminiFiles.some(f => !f.expiresAt || f.expiresAt > Date.now());
+    }
+
+    function updateCooldownUI() {
+      const rem = getCooldownRemainingSec();
+      const btn = $('btnScanNow');
+      const lbl = $('scanNowLabel');
+      const monLbl = $('liveMonitorLabel');
+      if (rem > 0) {
+        if (btn) {
+          btn.disabled = true;
+          btn.classList.add('opacity-60', 'cursor-not-allowed');
+          btn.classList.remove('hover:bg-sky-600/40', 'cursor-pointer');
+        }
+        if (lbl) lbl.textContent = `Aguarde ${rem}s`;
+        if (monLbl && state.liveMonitorActive && !state.liveMonitorBusy) {
+          monLbl.textContent = `Cota: ${rem}s`;
+        }
+      } else {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-60', 'cursor-not-allowed');
+          btn.classList.add('hover:bg-sky-600/40', 'cursor-pointer');
+        }
+        if (lbl) lbl.textContent = 'Ler Agora';
+        if (state.cooldownTimer) {
+          clearInterval(state.cooldownTimer);
+          state.cooldownTimer = null;
+        }
+        if (monLbl && state.liveMonitorActive && !state.liveMonitorBusy && monLbl.textContent.startsWith('Cota:')) {
+          monLbl.textContent = 'Monitor IA: ON';
+        }
+      }
+    }
+
+    function startCooldown(seconds = 60) {
+      const secs = Math.max(1, Math.ceil(seconds));
+      const target = Date.now() + secs * 1000;
+      if (target > state.cooldownUntil) state.cooldownUntil = target;
+      updateCooldownUI();
+      if (!state.cooldownTimer) {
+        state.cooldownTimer = setInterval(updateCooldownUI, 1000);
+      }
+    }
+
+    function parseRetrySeconds(errMsg) {
+      if (!errMsg) return 60;
+      const m = errMsg.match(/retry in\s+([\d.]+)s/i);
+      if (m) return Math.min(180, Math.max(5, Math.ceil(parseFloat(m[1])) + 2));
+      return 60;
+    }
+
     async function runLiveMonitorTick(force = false) {
+      const rem = getCooldownRemainingSec();
+      if (rem > 0) {
+        updateCooldownUI();
+        if (force) showToast(`Aguarde ${rem}s para liberar a cota do Gemini.`, 'warn');
+        return;
+      }
       if (!force && !state.liveMonitorActive) return;
       if (state.mode !== 'live' || state.liveMonitorBusy) return;
       if (!hasActiveKey()) {
@@ -1168,14 +1233,21 @@
           addMessage('assistant', `🤖 [${force ? 'Leitura imediata' : 'Detecção automática'}]\n${reply}`);
         }
         state.lastErrorMsg = '';
-        if (monLbl && state.liveMonitorActive) {
+        if (needsGeminiCooldown()) {
+          startCooldown(60);
+        }
+        if (monLbl && state.liveMonitorActive && getCooldownRemainingSec() === 0) {
           monLbl.textContent = `Monitor IA: ${new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
-        } else if (monLbl) {
+        } else if (monLbl && !state.liveMonitorActive) {
           monLbl.textContent = prevLbl;
         }
       } catch (err) {
         const emsg = err && err.message ? err.message : String(err);
-        if (monLbl) monLbl.textContent = 'Erro na leitura';
+        if (/429|quota/i.test(emsg)) {
+          startCooldown(parseRetrySeconds(emsg));
+        } else if (monLbl) {
+          monLbl.textContent = 'Erro na leitura';
+        }
         showToast(`Erro IA: ${emsg}`, 'err');
         if (emsg !== state.lastErrorMsg || force) {
           state.lastErrorMsg = emsg;
@@ -1696,9 +1768,12 @@
           const reply = (await callAIWithVision(q, dataUrl, 600)) || 'Não consegui interpretar a resposta da imagem.';
           loadingMsg.remove();
           addMessage('assistant', reply);
+          if (needsGeminiCooldown()) startCooldown(60);
         } catch (err) {
           loadingMsg.remove();
-          addMessage('assistant', `Não foi possível conectar à IA (${err.message}). Verifique sua chave ou cota.`);
+          const emsg = err && err.message ? err.message : String(err);
+          if (/429|quota/i.test(emsg)) startCooldown(parseRetrySeconds(emsg));
+          addMessage('assistant', `Não foi possível conectar à IA (${emsg}). Verifique sua chave ou cota.`);
         }
         return;
       }
